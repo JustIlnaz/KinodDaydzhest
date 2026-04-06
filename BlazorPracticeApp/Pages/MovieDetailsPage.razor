@@ -1,0 +1,494 @@
+@page "/movies/{Id:int}"
+@using BlazorPracticeApp.ApiRequest
+@using BlazorPracticeApp.ApiRequest.Models
+@using BlazorPracticeApp.Components
+@inject ApiRequest Api
+@inject ChatApiRequest ChatService
+@inject IJSRuntime JS
+@inject NavigationManager Navigation
+@inject HttpClient Http
+
+<h2 class="movies-title">Информация о фильме</h2>
+
+@if (movie == null)
+{
+    <p class="text-muted">Загрузка...</p>
+}
+else
+{
+    <div class="movie-details-shell">
+        <div class="movie-details-main">
+            <div class="movie-header">
+                <img src="@MoviePlaceholderImage"
+                     alt="@movie.Name"
+                     class="movie-poster" />
+                <div class="movie-header-content">
+                    <h3 class="movie-name">@movie.Name</h3>
+                    <p class="movie-genre">@GetGenreName(movie)</p>
+                    <p class="movie-meta">
+                        Дата выхода: <strong>@movie.ReleaseDate.ToString("dd.MM.yyyy")</strong> ·
+                        Рейтинг: <strong>@movie.Rating</strong>
+                    </p>
+                </div>
+            </div>
+            <p class="movie-description">@movie.Description</p>
+
+            <button class="btn-secondary" type="button" @onclick="BackToList">
+                К списку фильмов
+            </button>
+
+            <MovieChatButton MovieId="@movie.Id" MovieName="@movie.Name" />
+
+            <div class="movie-chats-section">
+                <h4>Обсуждения фильма</h4>
+                @if (movieChats == null)
+                {
+                    <p>Загрузка чатов...</p>
+                }
+                else if (movieChats.Count == 0)
+                {
+                    <p>Нет чатов для этого фильма</p>
+                }
+                else
+                {
+                    @foreach (var chat in movieChats)
+                    {
+                        <div class="chat-card">
+                            <h5>@chat.Name</h5>
+                            <small>@chat.Participants?.Count участников</small>
+                            <button class="btn-primary" @onclick="() => GoToChat(chat.Id)">Перейти в чат</button>
+                        </div>
+                    }
+                }
+                <button class="btn-primary" @onclick="CreateMovieChat">Создать новый чат</button>
+            </div>
+        </div>
+
+        @if (isAdmin)
+        {
+            <div class="movie-edit-shell">
+                <h4 class="movie-edit-title">Редактирование фильма</h4>
+
+                <div class="form-group">
+                    <label>Название</label>
+                    <input @bind="editModel.Name" />
+                </div>
+
+                <div class="form-group">
+                    <label>Жанр</label>
+                    <select @bind="editModel.GenreId">
+                        <option value="">-- Выберите жанр --</option>
+                        @foreach (var genre in genres)
+                        {
+                            <option value="@genre.Id">@genre.Name</option>
+                        }
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label>Дата выхода</label>
+                    <InputDate @bind-Value="editModel.ReleaseDate" />
+                </div>
+
+                <div class="form-group">
+                    <label>Рейтинг</label>
+                    <InputNumber @bind-Value="editModel.Rating" />
+                </div>
+
+                <div class="form-group">
+                    <label>Описание</label>
+                    <textarea @bind="editModel.Description" rows="3"></textarea>
+                </div>
+
+                <div class="movie-edit-buttons">
+                    <button class="btn-primary"
+                            type="button"
+                            @onclick="Save">
+                        Сохранить изменения
+                    </button>
+                    <button class="btn-danger"
+                            type="button"
+                            @onclick="Delete">
+                        Удалить фильм
+                    </button>
+                </div>
+
+                @if (!string.IsNullOrEmpty(message))
+                {
+                    <p class="text-muted">@message</p>
+                }
+            </div>
+        }
+    </div>
+}
+
+@code {
+    [Parameter]
+    public int Id { get; set; }
+
+    private Movie? movie;
+    private Movie editModel = new Movie();
+    private List<Genre> genres = new();
+    private bool isAdmin;
+    private string? message;
+    private List<Chat>? movieChats;
+    private const string MoviePlaceholderImage = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 300'%3E%3Cdefs%3E%3ClinearGradient id='grad' x1='0%25' y1='0%25' x2='100%25' y2='100%25'%3E%3Cstop offset='0%25' style='stop-color:%231e3a8a;stop-opacity:1' /%3E%3Cstop offset='100%25' style='stop-color:%230f172a;stop-opacity:1' /%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='200' height='300' fill='url(%23grad)'/%3E%3Ccircle cx='100' cy='110' r='45' fill='none' stroke='%2338bdf8' stroke-width='2' opacity='0.3'/%3E%3Cpath d='M 85 95 L 85 125 M 100 110 L 115 110 M 115 95 L 115 125 M 85 110 L 85 125' stroke='%2338bdf8' stroke-width='2' stroke-linecap='round' opacity='0.6'/%3E%3Cpath d='M 75 100 Q 100 80 125 100' stroke='%2338bdf8' stroke-width='1.5' fill='none' opacity='0.4'/%3E%3Cpath d='M 70 135 L 130 135 M 70 145 L 130 145' stroke='%2306b6d4' stroke-width='1' opacity='0.3'/%3E%3C/svg%3E";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var role = await JS.InvokeAsync<string>("sessionStorage.getItem", "role");
+        var token = await JS.InvokeAsync<string>("sessionStorage.getItem", "token");
+        isAdmin = role == "1";
+
+        if (!string.IsNullOrWhiteSpace(token))
+        {
+            ChatService.SetToken(token);
+        }
+
+        await LoadGenres();
+
+        var result = await Api.GetMovieById(Id);
+        if (result.status && result.list != null)
+        {
+            movie = result.list;
+            editModel = new Movie
+            {
+                Id = movie.Id,
+                Name = movie.Name,
+                Description = movie.Description,
+                GenreId = movie.GenreId,
+                Genre = movie.Genre,
+                GenreName = movie.GenreName,
+                ReleaseDate = movie.ReleaseDate,
+                Rating = movie.Rating
+            };
+
+            movieChats = await ChatService.GetMovieChats(Id);
+        }
+    }
+
+    private async Task LoadGenres()
+    {
+        try
+        {
+            var token = await JS.InvokeAsync<string>("sessionStorage.getItem", "token");
+            if (!string.IsNullOrEmpty(token))
+            {
+                Http.DefaultRequestHeaders.Remove("Authorization");
+                Http.DefaultRequestHeaders.Add("Authorization", token);
+            }
+
+            var response = await Http.GetFromJsonAsync<GenreListResult>("api/genres");
+            genres = response?.status == true ? response.list : new();
+        }
+        catch (Exception ex)
+        {
+            message = $"Ошибка загрузки жанров: {ex.Message}";
+        }
+    }
+
+    private async Task Save()
+    {
+        if (!isAdmin)
+            return;
+
+        var token = await JS.InvokeAsync<string>("sessionStorage.getItem", "token");
+        if (string.IsNullOrEmpty(token))
+        {
+            Navigation.NavigateTo("/");
+            return;
+        }
+
+        Api.SetToken(token);
+        var result = await Api.UpdateMovie(Id, editModel);
+        message = result.message;
+
+        if (result.status)
+        {
+            var selectedGenre = genres.FirstOrDefault(g => g.Id == editModel.GenreId);
+            movie = new Movie
+            {
+                Id = editModel.Id,
+                Name = editModel.Name,
+                Description = editModel.Description,
+                GenreId = editModel.GenreId,
+                Genre = selectedGenre,
+                GenreName = selectedGenre?.Name,
+                ReleaseDate = editModel.ReleaseDate,
+                Rating = editModel.Rating
+            };
+        }
+    }
+
+    private static string GetGenreName(Movie value)
+    {
+        var genreName = value.GenreName ?? value.Genre?.Name;
+        return string.IsNullOrWhiteSpace(genreName) ? "Без жанра" : genreName;
+    }
+
+    private async Task Delete()
+    {
+        if (!isAdmin)
+            return;
+
+        var token = await JS.InvokeAsync<string>("sessionStorage.getItem", "token");
+        if (string.IsNullOrEmpty(token))
+        {
+            Navigation.NavigateTo("/");
+            return;
+        }
+
+        Api.SetToken(token);
+        var result = await Api.DeleteMovie(Id);
+        message = result.message;
+
+        if (result.status)
+        {
+            Navigation.NavigateTo("/movies");
+        }
+    }
+
+    private void BackToList()
+    {
+        Navigation.NavigateTo("/movies");
+    }
+
+    private async Task CreateMovieChat()
+    {
+        var chatName = $"Обсуждение: {movie?.Name}";
+        var chat = await ChatService.CreateChat(chatName, Id, false, null);
+        if (chat != null)
+        {
+            movieChats = await ChatService.GetMovieChats(Id);
+            StateHasChanged();
+        }
+    }
+
+    private void GoToChat(int chatId)
+    {
+        Navigation.NavigateTo($"/chats?selected={chatId}");
+    }
+}
+
+<style>
+    .movie-details-shell {
+        display: grid;
+        grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+        gap: 16px;
+    }
+
+    
+
+    .movie-details-main {
+        border-radius: 18px;
+        padding: 14px 14px 12px;
+        background: radial-gradient(circle at 0% 0%, rgba(56, 189, 248, 0.18), transparent 55%), linear-gradient(145deg, #020617, #020617);
+        border: 1px solid rgba(31, 41, 55, 0.96);
+        box-shadow: 0 26px 70px rgba(0, 0, 0, 0.96);
+        color: #e5e7eb;
+    }
+
+    .movie-name {
+        margin: 0 0 4px;
+        font-size: 22px;
+        font-weight: 600;
+        color: #f9fafb;
+    }
+
+    .movie-genre {
+        margin: 0 0 6px;
+        font-size: 13px;
+        text-transform: uppercase;
+        letter-spacing: 0.16em;
+        color: #9ca3af;
+    }
+
+    .movie-meta {
+        margin: 0 0 12px;
+        font-size: 13px;
+        color: #d1d5db;
+    }
+
+    .movie-description {
+        margin: 0;
+        font-size: 14px;
+        line-height: 1.6;
+        color: #e5e7eb;
+    }
+
+    .movie-header {
+        display: flex;
+        align-items: flex-start;
+        gap: 12px;
+        margin-bottom: 10px;
+    }
+
+    .movie-header-content {
+        min-width: 0;
+    }
+
+    .movie-poster {
+        width: 82px;
+        height: 122px;
+        border-radius: 10px;
+        object-fit: cover;
+        flex-shrink: 0;
+        border: 1px solid rgba(56, 189, 248, 0.35);
+    }
+
+    .movie-edit-shell {
+        border-radius: 18px;
+        padding: 14px 14px 12px;
+        background: radial-gradient(circle at 0% 0%, rgba(34, 197, 94, 0.18), transparent 55%), linear-gradient(145deg, #020617, #020617);
+        border: 1px solid rgba(31, 41, 55, 0.96);
+        box-shadow: 0 26px 70px rgba(0, 0, 0, 0.96);
+        color: #e5e7eb;
+    }
+
+    .movie-edit-title {
+        margin: 0 0 10px;
+        font-size: 16px;
+        font-weight: 600;
+    }
+
+    .form-group {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        margin-bottom: 8px;
+    }
+
+        .form-group label {
+            font-size: 11px;
+            font-weight: 600;
+            letter-spacing: 0.12em;
+            text-transform: uppercase;
+            color: #9ca3af;
+        }
+
+        .form-group input,
+        .form-group textarea {
+            padding: 8px 10px;
+            border-radius: 10px;
+            border: 1px solid rgba(55, 65, 81, 0.95);
+            background-color: #020617;
+            color: #e5e7eb;
+            font-size: 13px;
+        }
+
+        .form-group select {
+            padding: 8px 10px;
+            border-radius: 10px;
+            border: 1px solid rgba(55, 65, 81, 0.95);
+            background-color: #020617;
+            color: #e5e7eb;
+            font-size: 13px;
+        }
+
+    .movie-edit-buttons {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 6px;
+    }
+
+    .btn-primary,
+    .btn-secondary,
+    .btn-danger {
+        padding: 8px 14px;
+        border-radius: 999px;
+        border: 1px solid transparent;
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        cursor: pointer;
+        white-space: nowrap;
+    }
+
+    .btn-primary {
+        background: radial-gradient(circle at 0% 0%, rgba(34, 197, 94, 0.85) 0, transparent 60%), linear-gradient(135deg, #0b3d2e, #16a34a 40%, #22c55e 100%);
+        color: #ecfdf5;
+        border-color: rgba(34, 197, 94, 0.95);
+        box-shadow: 0 18px 40px rgba(5, 46, 22, 0.9), 0 0 0 2px rgba(2, 6, 23, 0.9);
+    }
+
+    .btn-secondary {
+        background: linear-gradient(135deg, rgba(148, 163, 184, 0.18), rgba(148, 163, 184, 0.1));
+        border-color: rgba(148, 163, 184, 0.65);
+        color: #f9fafb;
+    }
+
+    .btn-danger {
+        background: linear-gradient(135deg, rgba(239, 68, 68, 0.32), rgba(239, 68, 68, 0.16));
+        color: #fff1f2;
+        border-color: rgba(239, 68, 68, 0.75);
+        box-shadow: 0 0 0 2px rgba(2, 6, 23, 0.9);
+    }
+
+        .btn-primary:hover,
+        .btn-secondary:hover,
+        .btn-danger:hover {
+            filter: brightness(1.08);
+            transform: translateY(-1px);
+        }
+
+        .btn-primary:active,
+        .btn-secondary:active,
+        .btn-danger:active {
+            transform: translateY(0);
+            filter: brightness(1.02);
+        }
+
+        .btn-primary:disabled,
+        .btn-secondary:disabled,
+        .btn-danger:disabled {
+            cursor: not-allowed;
+            filter: none;
+            opacity: 0.55;
+            transform: none;
+            box-shadow: none;
+        }
+
+    .text-muted {
+        color: #9ca3af;
+    }
+
+    .movie-chats-section {
+        margin-top: 20px;
+        padding: 14px;
+        border-radius: 18px;
+        background: radial-gradient(circle at 0% 0%, rgba(59, 130, 246, 0.18), transparent 55%), linear-gradient(145deg, #020617, #020617);
+        border: 1px solid rgba(31, 41, 55, 0.96);
+    }
+
+    .movie-chats-section h4 {
+        margin-top: 0;
+        color: #f9fafb;
+    }
+
+    .chat-card {
+        padding: 10px;
+        margin: 8px 0;
+        border-radius: 8px;
+        background-color: rgba(55, 65, 81, 0.3);
+        border: 1px solid rgba(107, 114, 128, 0.5);
+    }
+
+    .chat-card h5 {
+        margin: 0 0 4px 0;
+        color: #dbeafe;
+    }
+
+    .chat-card small {
+        display: block;
+        color: #9ca3af;
+        margin-bottom: 8px;
+    }
+
+    .chat-card .btn-primary {
+        padding: 6px 12px;
+        font-size: 11px;
+    }
+</style>
+

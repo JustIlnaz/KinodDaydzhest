@@ -1,0 +1,14 @@
+namespace BlazorPracticeApp.Api.DTOs
+{
+    public class ChatMessageDto
+    {
+        public int Id { get; set; }
+        public int ChatId { get; set; }
+        public int UserId { get; set; }
+        public string? UserName { get; set; }
+        public string? Content { get; set; }
+        public string? ImageUrl { get; set; }
+        public DateTime CreatedAt { get; set; }
+        public DateTime? UpdatedAt { get; set; }
+    }
+}

@@ -1,0 +1,658 @@
+@page "/chats"
+@using BlazorPracticeApp.ApiRequest
+@using BlazorPracticeApp.ApiRequest.Models
+@inject ChatSignalRService SignalRService
+@inject ChatApiRequest ChatService
+@inject ApiRequest ApiService
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+<div class="chat-container">
+    <div class="chat-list">
+        <h2>Чаты</h2>
+        <button class="btn-primary" @onclick="ShowCreateChatForm">Создать чат</button>
+
+        @if (chats == null)
+        {
+            <p>Загрузка...</p>
+        }
+        else if (chats.Count == 0)
+        {
+            <p>У вас нет чатов</p>
+        }
+        else
+        {
+            @foreach (var chat in chats)
+            {
+                <div class="chat-item" @onclick="() => SelectChat(chat.Id)">
+                    <strong>@chat.Name</strong>
+                    <small>@chat.Participants?.Count участников</small>
+                </div>
+            }
+        }
+    </div>
+
+    <div class="chat-messages">
+        @if (selectedChatId > 0)
+        {
+            <div class="chat-header">
+                <h3>@selectedChat?.Name</h3>
+                @if (selectedChat?.IsPrivate ?? false)
+                {
+                    <span class="badge">Личный</span>
+                }
+                @if (selectedChat?.MovieId.HasValue ?? false)
+                {
+                    <span class="badge">Фильм ID: @selectedChat?.MovieId</span>
+                }
+            </div>
+
+            <div class="chat-participants">
+                <h5>Участники (@(selectedChat?.Participants?.Count ?? 0))</h5>
+                @if (selectedChat?.Participants != null)
+                {
+                    @foreach (var participant in selectedChat.Participants)
+                    {
+                        <div class="participant-item">
+                            <span>@participant.UserName</span>
+                        </div>
+                    }
+                }
+            </div>
+
+            <div class="messages-list">
+                @if (messages == null)
+                {
+                    <p>Загрузка сообщений...</p>
+                }
+                else if (messages.Count == 0)
+                {
+                    <p>Нет сообщений</p>
+                }
+                else
+                {
+                    @foreach (var msg in messages)
+                    {
+                        <div class="message">
+                            <div class="message-header">
+                                <strong>@msg.UserName</strong>
+                                <span class="message-time">@msg.CreatedAt.ToString("HH:mm:ss")</span>
+                            </div>
+                            <div class="message-content">
+                                @if (!string.IsNullOrEmpty(msg.Content))
+                                {
+                                    <p>@msg.Content</p>
+                                }
+                                @if (!string.IsNullOrEmpty(msg.ImageUrl))
+                                {
+                                    <img src="@msg.ImageUrl" alt="Message image" class="message-image" />
+                                }
+                            </div>
+                            @if (msg.UpdatedAt.HasValue)
+                            {
+                                <small class="edited">Отредактировано: @msg.UpdatedAt.Value.ToString("HH:mm:ss")</small>
+                            }
+                        </div>
+                    }
+                }
+            </div>
+
+            <div class="message-input">
+                <input type="text" @bind="newMessageContent" placeholder="Введите сообщение..." />
+                <input type="text" @bind="newMessageImageUrl" placeholder="URL изображения (опционально)" />
+                <button class="btn-primary" @onclick="SendMessage">Отправить</button>
+            </div>
+        }
+        else
+        {
+            <p>Выберите чат</p>
+        }
+    </div>
+</div>
+
+@if (showCreateForm)
+{
+    <div class="modal-overlay" @onclick="CloseCreateChatForm">
+        <div class="modal-content" @onclick:stopPropagation="true">
+            <h3>Создать новый чат</h3>
+            <input type="text" @bind="newChatName" placeholder="Название чата" />
+            <input type="number" @bind="newChatMovieId" placeholder="ID фильма (опционально)" />
+            <input type="checkbox" @bind="newChatIsPrivate" /> <label>Личный чат</label>
+
+            @if (newChatIsPrivate)
+            {
+                <div class="user-search">
+                    <input type="text" @bind="userSearchQuery" placeholder="Поиск пользователя..." @oninput="SearchUsers" />
+                    @if (searchResults != null && searchResults.Count > 0)
+                    {
+                        <div class="search-results">
+                            @foreach (var user in searchResults)
+                            {
+                                <div class="search-result-item" @onclick="() => SelectUserForChat(user)">
+                                    @user.Name
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+
+                @if (selectedChatUsers != null && selectedChatUsers.Count > 0)
+                {
+                    <div class="selected-users">
+                        <p>Выбранные пользователи:</p>
+                        @foreach (var user in selectedChatUsers)
+                        {
+                            <div class="selected-user-item">
+                                <span>@user.Name</span>
+                                <button @onclick="() => RemoveUserFromChat(user)" class="btn-remove">✕</button>
+                            </div>
+                        }
+                    </div>
+                }
+            }
+
+            <button class="btn-primary" @onclick="CreateChat">Создать</button>
+            <button class="btn-secondary" @onclick="CloseCreateChatForm">Отмена</button>
+        </div>
+    </div>
+}
+
+<style>
+.chat-container {
+    display: flex;
+    height: 100vh;
+}
+
+.chat-list {
+    width: 25%;
+    border-right: 1px solid #ccc;
+    padding: 15px;
+    overflow-y: auto;
+}
+
+.chat-item {
+    padding: 10px;
+    margin: 5px 0;
+    border: 1px solid #ddd;
+    border-radius: 5px;
+    cursor: pointer;
+    transition: background-color 0.3s;
+}
+
+.chat-item:hover {
+    background-color: #f0f0f0;
+}
+
+.chat-messages {
+    width: 75%;
+    display: flex;
+    flex-direction: column;
+    padding: 15px;
+}
+
+.chat-header {
+    border-bottom: 1px solid #ccc;
+    padding-bottom: 10px;
+    margin-bottom: 10px;
+}
+
+.chat-header {
+    border-bottom: 1px solid #ccc;
+    padding-bottom: 10px;
+    margin-bottom: 10px;
+}
+
+.chat-participants {
+    margin: 15px 0;
+    padding: 10px;
+    border: 1px solid #ddd;
+    border-radius: 5px;
+    max-height: 100px;
+    overflow-y: auto;
+}
+
+.chat-participants h5 {
+    margin: 0 0 8px 0;
+    font-size: 0.95em;
+}
+
+.participant-item {
+    padding: 5px;
+    background-color: #f5f5f5;
+    margin: 3px 0;
+    border-radius: 3px;
+}
+
+.badge {
+    display: inline-block;
+    padding: 3px 8px;
+    margin-left: 10px;
+    background-color: #e0e0e0;
+    border-radius: 3px;
+    font-size: 0.85em;
+}
+
+.messages-list {
+    flex-grow: 1;
+    overflow-y: auto;
+    margin-bottom: 15px;
+}
+
+.message {
+    margin: 10px 0;
+    padding: 10px;
+    border-left: 3px solid #007bff;
+    background-color: #f9f9f9;
+}
+
+.message-header {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 5px;
+}
+
+.message-time {
+    font-size: 0.85em;
+    color: #888;
+}
+
+.message-content p {
+    margin: 5px 0;
+}
+
+.message-image {
+    max-width: 300px;
+    max-height: 300px;
+    margin-top: 10px;
+    border-radius: 5px;
+}
+
+.edited {
+    display: block;
+    margin-top: 5px;
+    font-style: italic;
+    color: #888;
+}
+
+.message-input {
+    display: flex;
+    gap: 10px;
+}
+
+.message-input input {
+    flex-grow: 1;
+    padding: 10px;
+    border: 1px solid #ddd;
+    border-radius: 5px;
+}
+
+.btn-primary, .btn-secondary {
+    padding: 10px 20px;
+    border: none;
+    border-radius: 5px;
+    cursor: pointer;
+    font-weight: bold;
+}
+
+.btn-primary {
+    background-color: #007bff;
+    color: white;
+}
+
+.btn-primary:hover {
+    background-color: #0056b3;
+}
+
+.btn-secondary {
+    background-color: #6c757d;
+    color: white;
+}
+
+.btn-secondary:hover {
+    background-color: #545b62;
+}
+
+.modal-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background-color: rgba(0, 0, 0, 0.5);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    z-index: 1000;
+}
+
+.modal-content {
+    background-color: white;
+    padding: 20px;
+    border-radius: 8px;
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+    width: 300px;
+}
+
+.modal-content input {
+    width: 100%;
+    padding: 10px;
+    margin: 10px 0;
+    border: 1px solid #ddd;
+    border-radius: 5px;
+    box-sizing: border-box;
+}
+
+.modal-content button {
+    width: 100%;
+    margin-top: 10px;
+}
+
+.user-search {
+    position: relative;
+    margin: 15px 0;
+}
+
+.search-results {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    border: 1px solid #ddd;
+    border-top: none;
+    border-radius: 0 0 5px 5px;
+    background-color: white;
+    max-height: 150px;
+    overflow-y: auto;
+    z-index: 10;
+}
+
+.search-result-item {
+    padding: 10px;
+    cursor: pointer;
+    border-bottom: 1px solid #eee;
+    transition: background-color 0.2s;
+}
+
+.search-result-item:hover {
+    background-color: #f5f5f5;
+}
+
+.selected-users {
+    margin: 15px 0;
+    padding: 10px;
+    background-color: #f9f9f9;
+    border-radius: 5px;
+}
+
+.selected-users p {
+    margin: 0 0 8px 0;
+    font-weight: bold;
+}
+
+.selected-user-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px;
+    background-color: white;
+    margin: 5px 0;
+    border-radius: 3px;
+    border: 1px solid #ddd;
+}
+
+.btn-remove {
+    background: none;
+    border: none;
+    color: red;
+    cursor: pointer;
+    font-size: 16px;
+    padding: 0 5px;
+}
+</style>
+
+@code {
+    private List<Chat>? chats;
+    private Chat? selectedChat;
+    private int selectedChatId = 0;
+    private List<ChatMessage>? messages = new();
+    private string? newMessageContent;
+    private string? newMessageImageUrl;
+    private bool showCreateForm = false;
+    private string? newChatName;
+    private int? newChatMovieId;
+    private bool newChatIsPrivate = false;
+    private string? userSearchQuery;
+    private List<User>? searchResults;
+    private List<User> selectedChatUsers = new();
+    private string? token;
+    private bool isConnected = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        token = await JS.InvokeAsync<string>("sessionStorage.getItem", "token");
+
+        if (!string.IsNullOrEmpty(token))
+        {
+            ChatService.SetToken(token);
+            await ConnectSignalR();
+            await LoadChats();
+        }
+
+        var uri = Navigation.Uri;
+        if (uri.Contains("selected="))
+        {
+            var queryStart = uri.IndexOf("selected=") + 9;
+            var queryEnd = uri.IndexOf("&", queryStart);
+            if (queryEnd == -1) queryEnd = uri.Length;
+            var selectedStr = uri.Substring(queryStart, queryEnd - queryStart);
+
+            if (int.TryParse(selectedStr, out var chatId))
+            {
+                await SelectChat(chatId);
+            }
+        }
+    }
+
+    private async Task ConnectSignalR()
+    {
+        if (string.IsNullOrEmpty(token)) return;
+
+        SignalRService.OnMessageReceived += OnMessageReceived;
+        SignalRService.OnMessageDeleted += OnMessageDeleted;
+        SignalRService.OnMessageUpdated += OnMessageUpdated;
+        SignalRService.OnChatMessagesLoaded += OnChatMessagesLoaded;
+        SignalRService.OnError += OnError;
+        SignalRService.OnUserChatsListLoaded += OnUserChatsListLoaded;
+        SignalRService.OnChatLoaded += OnChatLoaded;
+
+        try
+        {
+            await SignalRService.ConnectAsync(token);
+            isConnected = true;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"SignalR connection failed: {ex.Message}");
+        }
+    }
+
+    private async Task OnUserChatsListLoaded(List<Chat> loadedChats)
+    {
+        chats = loadedChats;
+        StateHasChanged();
+    }
+
+    private async Task OnChatLoaded(Chat chat)
+    {
+        selectedChat = chat;
+        StateHasChanged();
+    }
+
+    private async Task OnMessageReceived(ChatMessage message)
+    {
+        if (messages != null && message.ChatId == selectedChatId)
+        {
+            messages.Add(message);
+            StateHasChanged();
+        }
+    }
+
+    private async Task OnMessageDeleted(int messageId)
+    {
+        if (messages != null)
+        {
+            messages.RemoveAll(m => m.Id == messageId);
+            StateHasChanged();
+        }
+    }
+
+    private async Task OnMessageUpdated(ChatMessage message)
+    {
+        if (messages != null)
+        {
+            var msg = messages.FirstOrDefault(m => m.Id == message.Id);
+            if (msg != null)
+            {
+                msg.Content = message.Content;
+                msg.ImageUrl = message.ImageUrl;
+                msg.UpdatedAt = message.UpdatedAt;
+                StateHasChanged();
+            }
+        }
+    }
+
+    private async Task OnChatMessagesLoaded(List<ChatMessage> loadedMessages)
+    {
+        messages = loadedMessages;
+        StateHasChanged();
+    }
+
+    private async Task OnError(string error)
+    {
+        Console.WriteLine($"SignalR Error: {error}");
+    }
+
+    private async Task LoadChats()
+    {
+        chats = await ChatService.GetUserChats();
+        StateHasChanged();
+    }
+
+    private async Task SelectChat(int chatId)
+    {
+        selectedChatId = chatId;
+        selectedChat = await ChatService.GetChat(chatId);
+        messages = new();
+
+        if (isConnected)
+        {
+            await SignalRService.JoinChatAsync(chatId);
+            await SignalRService.GetChatMessagesAsync(chatId);
+        }
+        StateHasChanged();
+    }
+
+    private async Task SendMessage()
+    {
+        if (selectedChatId <= 0 || string.IsNullOrWhiteSpace(newMessageContent))
+            return;
+
+        if (isConnected)
+        {
+            await SignalRService.SendMessageAsync(selectedChatId, newMessageContent, newMessageImageUrl);
+            newMessageContent = string.Empty;
+            newMessageImageUrl = string.Empty;
+            StateHasChanged();
+        }
+    }
+
+    private void ShowCreateChatForm()
+    {
+        showCreateForm = true;
+    }
+
+    private void CloseCreateChatForm()
+    {
+        showCreateForm = false;
+        newChatName = string.Empty;
+        newChatMovieId = null;
+        newChatIsPrivate = false;
+        userSearchQuery = string.Empty;
+        searchResults = null;
+        selectedChatUsers.Clear();
+    }
+
+    private async Task SearchUsers(ChangeEventArgs e)
+    {
+        userSearchQuery = e.Value?.ToString();
+        if (string.IsNullOrWhiteSpace(userSearchQuery))
+        {
+            searchResults = null;
+            return;
+        }
+
+        try
+        {
+            var token = await JS.InvokeAsync<string>("sessionStorage.getItem", "token");
+            if (!string.IsNullOrEmpty(token))
+            {
+                ApiService.SetToken(token);
+                var result = await ApiService.GetAllUsers();
+                if (result.status && result.list != null)
+                {
+                    searchResults = result.list
+                        .Where(u => u.Name?.Contains(userSearchQuery, StringComparison.OrdinalIgnoreCase) ?? false &&
+                                   !selectedChatUsers.Any(su => su.Id == u.Id))
+                        .ToList();
+                }
+            }
+        }
+        catch { }
+    }
+
+    private void SelectUserForChat(User user)
+    {
+        if (!selectedChatUsers.Any(u => u.Id == user.Id))
+        {
+            selectedChatUsers.Add(user);
+        }
+        userSearchQuery = string.Empty;
+        searchResults = null;
+        StateHasChanged();
+    }
+
+    private void RemoveUserFromChat(User user)
+    {
+        selectedChatUsers.RemoveAll(u => u.Id == user.Id);
+        StateHasChanged();
+    }
+
+    private async Task CreateChat()
+    {
+        if (string.IsNullOrWhiteSpace(newChatName))
+            return;
+
+        List<int>? participantIds = null;
+        if (newChatIsPrivate && selectedChatUsers.Count > 0)
+        {
+            participantIds = selectedChatUsers.Select(u => u.Id).ToList();
+        }
+
+        var chat = await ChatService.CreateChat(newChatName, newChatMovieId, newChatIsPrivate, participantIds);
+        if (chat != null)
+        {
+            CloseCreateChatForm();
+            await LoadChats();
+        }
+    }
+
+    async ValueTask IAsyncDisposable.DisposeAsync()
+    {
+        if (selectedChatId > 0)
+        {
+            await SignalRService.LeaveChatAsync(selectedChatId);
+        }
+        await SignalRService.DisconnectAsync();
+    }
+}

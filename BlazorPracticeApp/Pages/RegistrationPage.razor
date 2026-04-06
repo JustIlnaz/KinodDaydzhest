@@ -1,0 +1,379 @@
+@page "/reg"
+@using BlazorPracticeApp.ApiRequest
+@using BlazorPracticeApp.ApiRequest.Models
+@inject NavigationManager navigation
+
+
+<div class="page-container">
+    <div class="login-card">
+
+        <h1 class="page-title" style="color: #4B5563">Регистрация</h1>
+
+        <form class="login-form">
+
+            <div class="form-group">
+                <label style="color: #6B7280">Имя</label>
+                <input @bind="user.Name" type="text" placeholder="Введите имя" />
+            </div>
+
+            <div class="form-group">
+                <label style="color: #6B7280">О себе</label>
+                <input @bind="user.Description" type="text" placeholder="Напишите о себе" />
+            </div>
+            
+            <div class="form-group">
+                <label style="color: #6B7280">Email</label>
+                <input @bind="user.Email" type="text" placeholder="Введите Email" />
+            </div>
+
+            <div class="form-group">
+                <label style="color: #6B7280">Пароль</label>
+                <input @bind="user.Password" type="password" placeholder="Введите пароль" />
+            </div>
+            <button type="button" class="btn-primary"
+                    @onclick="Registration">
+                Зарегистрироваться
+            </button>
+
+            <div class="register-block">
+                <span style="color: #6B7280">Есть аккаунт?</span>
+                <a href="/" class="link">Авторизоваться</a>
+            </div>
+
+          
+
+        </form>
+
+    </div>
+</div>
+
+@code {
+
+    [Inject] private ApiRequest Api { get; set; }
+    public CreateUser user = new CreateUser();
+
+    public async Task Registration()
+    {
+        if (string.IsNullOrWhiteSpace(user.Email) || string.IsNullOrWhiteSpace(user.Password) || string.IsNullOrWhiteSpace(user.Name)) return;
+        var regdata = await Api.RegistrationUser(user);
+        if (regdata.status == true)
+        {
+            navigation.NavigateTo("/");
+        }
+        else
+        {
+            return;
+        }
+    }
+
+}
+
+<style>
+    .page-container {
+        max-width: 900px;
+        margin: 0 auto;
+        padding: 40px 20px;
+        display: flex;
+        justify-content: center;
+    }
+
+    .login-card {
+        width: 100%;
+        max-width: 420px;
+        background-color: #ffffff;
+        padding: 35px;
+        border-radius: 12px;
+        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08);
+    }
+
+    .page-title {
+        text-align: center;
+        font-size: 28px;
+        font-weight: bold;
+        margin-bottom: 25px;
+        color: #222;
+    }
+
+    .login-form {
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+    }
+
+    .form-group {
+        display: flex;
+        flex-direction: column;
+    }
+
+        .form-group label {
+            margin-bottom: 6px;
+            font-weight: 500;
+            color: #333;
+        }
+
+        .form-group input {
+            padding: 10px 12px;
+            border: 1px solid #C7D2FE;
+            border-radius: 8px;
+            font-size: 14px;
+        }
+
+            .form-group input:focus {
+                outline: none;
+                border-color: #6366F1;
+            }
+
+    .form-options {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 14px;
+    }
+
+    .checkbox-label {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .link {
+        color: #2563eb;
+        text-decoration: none;
+    }
+
+        .link:hover {
+            color: #4F46E5;
+        }
+
+    .btn-primary {
+        padding: 12px;
+        border: none;
+        border-radius: 8px;
+        background-color: #6366F1;
+        color: white;
+        font-size: 15px;
+        font-weight: 500;
+        cursor: pointer;
+        transition: background-color 0.3s ease;
+    }
+
+        .btn-primary:hover {
+            background-color: #4F46E5;
+        }
+
+        .btn-primary:disabled {
+            background-color: #9ca3af;
+            cursor: not-allowed;
+        }
+
+    .register-block {
+        text-align: center;
+        font-size: 14px;
+    }
+
+    .divider {
+        display: flex;
+        align-items: center;
+        text-align: center;
+        margin: 10px 0;
+        color: #888;
+    }
+
+        .divider::before,
+        .divider::after {
+            content: "";
+            flex: 1;
+            border-bottom: 1px solid #ddd;
+        }
+
+        .divider span {
+            padding: 0 10px;
+        }
+
+    .social-login {
+        display: flex;
+        justify-content: center;
+        gap: 12px;
+    }
+
+    .btn-social {
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        border: 1px solid #ccc;
+        background-color: #f9fafb;
+        cursor: pointer;
+        font-weight: bold;
+        transition: all 0.3s ease;
+    }
+
+        .btn-social:hover {
+            background-color: #2563eb;
+            color: white;
+            border-color: #2563eb;
+        }
+
+</style>
+
+<style>
+    .page-container {
+        max-width: 960px;
+        margin: 0 auto;
+        padding: 48px 20px;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background:
+            radial-gradient(circle at 0% 100%, #1d1b3a 0, transparent 55%),
+            radial-gradient(circle at 100% 0%, #0f172a 0, transparent 55%),
+            #020617;
+    }
+
+    .login-card {
+        width: 100%;
+        max-width: 480px;
+        padding: 30px 28px 26px;
+        border-radius: 20px;
+        background:
+            linear-gradient(145deg, rgba(15, 23, 42, 0.96), rgba(15, 23, 42, 0.99)),
+            radial-gradient(circle at 10% 0%, rgba(94, 234, 212, 0.18), transparent 65%);
+        border: 1px solid rgba(59, 130, 246, 0.55);
+        box-shadow:
+            0 32px 90px rgba(0, 0, 0, 0.9),
+            0 0 0 1px rgba(30, 64, 175, 0.8);
+        color: #e5e7eb;
+    }
+
+    .page-title {
+        text-align: center;
+        font-size: 26px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        margin: 0 0 22px;
+        color: #e5e7eb;
+    }
+
+    .login-form {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+    }
+
+    .form-group {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+    }
+
+        .form-group label {
+            font-size: 12px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.12em;
+            color: #9ca3af;
+        }
+
+        .form-group input {
+            padding: 10px 12px;
+            border-radius: 10px;
+            border: 1px solid rgba(55, 65, 81, 0.9);
+            background-color: #020617;
+            color: #e5e7eb;
+            font-size: 14px;
+            transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
+        }
+
+            .form-group input::placeholder {
+                color: #6b7280;
+            }
+
+            .form-group input:focus {
+                outline: none;
+                background-color: #020617;
+                border-color: #60a5fa;
+                box-shadow:
+                    0 0 0 1px rgba(96, 165, 250, 0.7),
+                    0 18px 35px rgba(15, 23, 42, 0.9);
+            }
+
+    .link {
+        color: #38bdf8;
+        text-decoration: none;
+        font-weight: 500;
+        position: relative;
+    }
+
+        .link::after {
+            content: "";
+            position: absolute;
+            left: 0;
+            bottom: -2px;
+            width: 100%;
+            height: 1px;
+            background: linear-gradient(90deg, transparent, #38bdf8, transparent);
+            opacity: 0;
+            transform: translateY(3px);
+            transition: opacity 0.18s ease, transform 0.18s ease;
+        }
+
+        .link:hover {
+            color: #7dd3fc;
+        }
+
+            .link:hover::after {
+                opacity: 1;
+                transform: translateY(0);
+            }
+
+    .btn-primary {
+        width: 100%;
+        margin-top: 6px;
+        padding: 11px 14px;
+        border-radius: 999px;
+        border: 0;
+        background:
+            radial-gradient(circle at 0% 0%, #38bdf8 0, transparent 60%),
+            linear-gradient(135deg, #0369a1, #0ea5e9 35%, #22c55e 100%);
+        color: #ecfeff;
+        font-size: 14px;
+        font-weight: 600;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        cursor: pointer;
+        box-shadow:
+            0 20px 55px rgba(8, 47, 73, 0.95),
+            0 0 0 1px rgba(56, 189, 248, 0.9);
+        transition: transform 0.12s ease, box-shadow 0.18s ease, filter 0.12s ease;
+    }
+
+        .btn-primary:hover {
+            filter: brightness(1.05);
+            transform: translateY(-1px);
+            box-shadow:
+                0 24px 70px rgba(8, 47, 73, 0.98),
+                0 0 0 1px rgba(59, 130, 246, 1);
+        }
+
+        .btn-primary:active {
+            transform: translateY(0);
+            box-shadow:
+                0 12px 30px rgba(8, 47, 73, 0.96),
+                0 0 0 1px rgba(30, 64, 175, 0.95);
+        }
+
+        .btn-primary:disabled {
+            background: #1f2937;
+            box-shadow: none;
+            cursor: not-allowed;
+            color: #6b7280;
+        }
+
+    .register-block {
+        text-align: center;
+        font-size: 13px;
+        margin-top: 16px;
+        color: #9ca3af;
+    }
+</style>

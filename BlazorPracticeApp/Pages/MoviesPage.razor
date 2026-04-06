@@ -1,0 +1,339 @@
+@page "/movies"
+@using BlazorPracticeApp.ApiRequest
+@using BlazorPracticeApp.ApiRequest.Models
+@inject ApiRequest Api
+@inject IJSRuntime JS
+@inject NavigationManager Navigation
+
+<h2 class="movies-title">Кино дайджест</h2>
+
+<div class="movies-layout">
+    <section class="movies-filters">
+        <div class="filter-group">
+            <label>Поиск</label>
+            <input @bind="searchTerm" placeholder="Название или описание" />
+        </div>
+
+        <div class="filter-group">
+            <label>Жанр</label>
+            <select @bind="selectedGenre">
+                <option value="">Все жанры</option>
+                @foreach (var genre in GetGenres())
+                {
+                    <option value="@genre">@genre</option>
+                }
+            </select>
+        </div>
+
+        <div class="filter-group">
+            <label>Сортировка</label>
+            <select @bind="sortOption">
+                <option value="name">По названию (A–Z)</option>
+                <option value="rating_desc">По рейтингу (убывание)</option>
+                <option value="rating_asc">По рейтингу (возрастание)</option>
+                <option value="date_desc">По дате выхода (новые)</option>
+                <option value="date_asc">По дате выхода (старые)</option>
+            </select>
+        </div>
+
+        
+    </section>
+
+    <section class="movies-table-shell">
+        <table class="movies-table">
+            <thead>
+                <tr>
+                    <th>Постер</th>
+                    <th>Название</th>
+                    <th>Жанр</th>
+                    <th>Дата выхода</th>
+                    <th>Рейтинг</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (movies == null)
+                {
+                    <tr>
+                        <td colspan="5" class="text-muted text-center">Загрузка...</td>
+                    </tr>
+                }
+                else if (!GetFilteredMovies().Any())
+                {
+                    <tr>
+                        <td colspan="5" class="text-muted text-center">Фильмы не найдены</td>
+                    </tr>
+                }
+                else
+                {
+                    @foreach (var movie in GetFilteredMovies())
+                    {
+                        <tr @onclick="() => OpenDetails(movie.Id)">
+                            <td>
+                                <img src="@MoviePlaceholderImage"
+                                     alt="@movie.Name"
+                                     class="movie-poster" />
+                            </td>
+                            <td>@movie.Name</td>
+                            <td>@GetGenreName(movie)</td>
+                            <td>@movie.ReleaseDate.ToString("dd.MM.yyyy")</td>
+                            <td>@movie.Rating</td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </section>
+</div>
+
+@code {
+    private List<Movie>? movies;
+    private string? searchTerm;
+    private string? selectedGenre;
+    private string sortOption = "date_desc";
+    private bool isAdmin;
+    private const string MoviePlaceholderImage = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 300'%3E%3Cdefs%3E%3ClinearGradient id='grad' x1='0%25' y1='0%25' x2='100%25' y2='100%25'%3E%3Cstop offset='0%25' style='stop-color:%231e3a8a;stop-opacity:1' /%3E%3Cstop offset='100%25' style='stop-color:%230f172a;stop-opacity:1' /%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='200' height='300' fill='url(%23grad)'/%3E%3Ccircle cx='100' cy='110' r='45' fill='none' stroke='%2338bdf8' stroke-width='2' opacity='0.3'/%3E%3Cpath d='M 85 95 L 85 125 M 100 110 L 115 110 M 115 95 L 115 125 M 85 110 L 85 125' stroke='%2338bdf8' stroke-width='2' stroke-linecap='round' opacity='0.6'/%3E%3Cpath d='M 75 100 Q 100 80 125 100' stroke='%2338bdf8' stroke-width='1.5' fill='none' opacity='0.4'/%3E%3Cpath d='M 70 135 L 130 135 M 70 145 L 130 145' stroke='%2306b6d4' stroke-width='1' opacity='0.3'/%3E%3C/svg%3E";
+
+    private static string GetGenreName(Movie movie)
+    {
+        var genreName = movie.GenreName ?? movie.Genre?.Name;
+        return string.IsNullOrWhiteSpace(genreName) ? "Без жанра" : genreName;
+    }
+
+    private List<string> GetGenres()
+    {
+        if (movies == null)
+            return new List<string>();
+
+        return movies
+            .Select(GetGenreName)
+            .Where(g => !string.IsNullOrWhiteSpace(g) && g != "Без жанра")
+            .Distinct()
+            .OrderBy(g => g)
+            .ToList();
+    }
+
+    private List<Movie> GetFilteredMovies()
+    {
+        if (movies == null)
+        {
+            return new List<Movie>();
+        }
+
+        var result = movies.ToList();
+
+        if (!string.IsNullOrWhiteSpace(searchTerm))
+        {
+            var term = searchTerm.Trim().ToLower();
+
+            result = result
+                .Where(m =>
+                    (!string.IsNullOrEmpty(m.Name) && m.Name.ToLower().Contains(term)) ||
+                    (!string.IsNullOrEmpty(m.Description) && m.Description.ToLower().Contains(term)))
+                .ToList();
+        }
+
+        if (!string.IsNullOrWhiteSpace(selectedGenre))
+        {
+            var genre = selectedGenre.Trim().ToLower();
+
+            result = result
+                .Where(m =>
+                    GetGenreName(m).Trim().ToLower() == genre)
+                .ToList();
+        }
+
+        if (sortOption == "name")
+        {
+            result = result.OrderBy(m => m.Name).ToList();
+        }
+        else if (sortOption == "rating_desc")
+        {
+            result = result.OrderByDescending(m => m.Rating).ToList();
+        }
+        else if (sortOption == "rating_asc")
+        {
+            result = result.OrderBy(m => m.Rating).ToList();
+        }
+        else if (sortOption == "date_asc")
+        {
+            result = result.OrderBy(m => m.ReleaseDate).ToList();
+        }
+        else
+        {
+            result = result.OrderByDescending(m => m.ReleaseDate).ToList();
+        }
+
+        return result;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var role = await JS.InvokeAsync<string>("sessionStorage.getItem", "role");
+        isAdmin = role == "1";
+
+        var result = await Api.GetMovies();
+        movies = result.list ?? new List<Movie>();
+    }
+
+    private void OpenDetails(int id)
+    {
+        Navigation.NavigateTo($"/movies/{id}");
+    }
+
+    private void GoToCreateMovie()
+    {
+        if (!isAdmin)
+            return;
+
+        Navigation.NavigateTo("/movies/new");
+    }
+}
+
+<style>
+    .movies-title {
+        margin: 0 0 14px;
+        font-size: 24px;
+        font-weight: 600;
+        color: #f9fafb;
+    }
+
+    .movies-layout {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+    }
+
+    .movies-filters {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px 16px;
+        padding: 10px 12px;
+        border-radius: 16px;
+        background: radial-gradient(circle at 0% 0%, rgba(56, 189, 248, 0.16), transparent 55%), linear-gradient(135deg, #020617, #020617);
+        border: 1px solid rgba(31, 41, 55, 0.95);
+    }
+
+    .filter-group {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        min-width: 180px;
+        flex: 1;
+    }
+
+        .filter-group label {
+            font-size: 11px;
+            font-weight: 600;
+            letter-spacing: 0.12em;
+            text-transform: uppercase;
+            color: #9ca3af;
+        }
+
+        .filter-group input,
+        .filter-group select {
+            padding: 8px 10px;
+            border-radius: 10px;
+            border: 1px solid rgba(55, 65, 81, 0.95);
+            background-color: #020617;
+            color: #e5e7eb;
+            font-size: 13px;
+        }
+
+    .movies-table-shell {
+        border-radius: 18px;
+        background: radial-gradient(circle at 0% 0%, rgba(15, 23, 42, 0.96), rgba(15, 23, 42, 0.98));
+        border: 1px solid rgba(31, 41, 55, 0.95);
+        padding: 12px 12px 10px;
+        box-shadow: 0 24px 70px rgba(0, 0, 0, 0.95);
+    }
+
+    .movies-table {
+        width: 100%;
+        border-collapse: separate;
+        border-spacing: 0;
+        color: #e5e7eb;
+        table-layout: fixed;
+    }
+
+        .movies-table thead th {
+            border: 0;
+            background: linear-gradient(135deg, #0f172a, #111827);
+            color: #9ca3af;
+            font-size: 12px;
+            text-transform: uppercase;
+            letter-spacing: 0.12em;
+            padding: 10px;
+        }
+
+        .movies-table tbody tr {
+            cursor: pointer;
+            transition: background-color 0.12s ease, transform 0.06s ease, box-shadow 0.12s ease;
+        }
+
+            .movies-table tbody tr:nth-child(even) {
+                background-color: rgba(15, 23, 42, 0.8);
+            }
+
+            .movies-table tbody tr:nth-child(odd) {
+                background-color: rgba(15, 23, 42, 0.65);
+            }
+
+            .movies-table tbody tr:hover {
+                background-color: rgba(8, 47, 73, 0.95);
+                transform: translateY(-1px);
+                box-shadow: 0 10px 26px rgba(15, 23, 42, 0.9);
+            }
+
+        .movies-table tbody td {
+            padding: 9px 10px;
+            border-top: 1px solid rgba(31, 41, 55, 0.95);
+            font-size: 13px;
+            vertical-align: middle;
+        }
+
+    .movie-poster {
+        width: 38px;
+        height: 56px;
+        border-radius: 6px;
+        display: block;
+        object-fit: cover;
+        border: 1px solid rgba(56, 189, 248, 0.35);
+    }
+
+    .btn-primary {
+        padding: 9px 16px;
+        border-radius: 999px;
+        border: 1px solid rgba(34, 197, 94, 0.95);
+        background: radial-gradient(circle at 0% 0%, rgba(34, 197, 94, 0.85) 0, transparent 60%), linear-gradient(135deg, #0b3d2e, #16a34a 40%, #22c55e 100%);
+        color: #ecfdf5;
+        font-size: 13px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        cursor: pointer;
+        box-shadow: 0 18px 40px rgba(5, 46, 22, 0.9), 0 0 0 2px rgba(2, 6, 23, 0.9);
+        transition: transform 0.12s ease, box-shadow 0.18s ease, filter 0.12s ease;
+        white-space: nowrap;
+    }
+
+        .btn-primary:hover {
+            filter: brightness(1.08);
+            transform: translateY(-1px);
+            box-shadow: 0 22px 56px rgba(6, 78, 59, 0.95), 0 0 0 2px rgba(34, 197, 94, 0.95);
+        }
+
+        .btn-primary:active {
+            transform: translateY(0);
+            box-shadow: 0 10px 26px rgba(6, 78, 59, 0.9), 0 0 0 2px rgba(21, 128, 61, 0.95);
+        }
+
+        .btn-primary:disabled {
+            cursor: not-allowed;
+            filter: none;
+            background: linear-gradient(135deg, rgba(34, 197, 94, 0.22), rgba(34, 197, 94, 0.12));
+            color: rgba(236, 253, 245, 0.7);
+            border-color: rgba(34, 197, 94, 0.35);
+            box-shadow: none;
+            transform: none;
+        }
+</style>
