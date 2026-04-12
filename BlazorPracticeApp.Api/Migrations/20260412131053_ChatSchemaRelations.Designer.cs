@@ -12,8 +12,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace BlazorPracticeApp.Api.Migrations
 {
     [DbContext(typeof(ContextDb))]
-    [Migration("20260406135150_AddChatModels")]
-    partial class AddChatModels
+    [Migration("20260412131053_ChatSchemaRelations")]
+    partial class ChatSchemaRelations
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -83,6 +83,9 @@ namespace BlazorPracticeApp.Api.Migrations
                     b.Property<int>("UserId")
                         .HasColumnType("integer");
 
+                    b.Property<string>("UserName")
+                        .HasColumnType("text");
+
                     b.HasKey("Id");
 
                     b.HasIndex("ChatId");
@@ -111,11 +114,28 @@ namespace BlazorPracticeApp.Api.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ChatId");
-
                     b.HasIndex("UserId");
 
+                    b.HasIndex("ChatId", "UserId")
+                        .IsUnique();
+
                     b.ToTable("ChatParticipants");
+                });
+
+            modelBuilder.Entity("BlazorPracticeApp.Api.Models.Genre", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Name")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Genres");
                 });
 
             modelBuilder.Entity("BlazorPracticeApp.Api.Models.Movie", b =>
@@ -129,8 +149,8 @@ namespace BlazorPracticeApp.Api.Migrations
                     b.Property<string>("Description")
                         .HasColumnType("text");
 
-                    b.Property<string>("Genre")
-                        .HasColumnType("text");
+                    b.Property<int?>("GenreId")
+                        .HasColumnType("integer");
 
                     b.Property<string>("Name")
                         .HasColumnType("text");
@@ -142,6 +162,8 @@ namespace BlazorPracticeApp.Api.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("GenreId");
 
                     b.ToTable("Movies");
                 });
@@ -222,12 +244,13 @@ namespace BlazorPracticeApp.Api.Migrations
                     b.HasOne("BlazorPracticeApp.Api.Models.User", "CreatedBy")
                         .WithMany()
                         .HasForeignKey("CreatedById")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.HasOne("BlazorPracticeApp.Api.Models.Movie", "Movie")
                         .WithMany()
-                        .HasForeignKey("MovieId");
+                        .HasForeignKey("MovieId")
+                        .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("CreatedBy");
 
@@ -245,7 +268,7 @@ namespace BlazorPracticeApp.Api.Migrations
                     b.HasOne("BlazorPracticeApp.Api.Models.User", "User")
                         .WithMany()
                         .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.Navigation("Chat");
@@ -270,6 +293,15 @@ namespace BlazorPracticeApp.Api.Migrations
                     b.Navigation("Chat");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("BlazorPracticeApp.Api.Models.Movie", b =>
+                {
+                    b.HasOne("BlazorPracticeApp.Api.Models.Genre", "Genre")
+                        .WithMany()
+                        .HasForeignKey("GenreId");
+
+                    b.Navigation("Genre");
                 });
 
             modelBuilder.Entity("BlazorPracticeApp.Api.Models.Session", b =>

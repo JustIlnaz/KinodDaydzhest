@@ -4,13 +4,15 @@ namespace BlazorPracticeApp.ApiRequest.Models
     {
         public int Id { get; set; }
         public string? Name { get; set; }
-        public int? MovieId { get; set; }
         public bool IsPrivate { get; set; }
-        public int CreatedById { get; set; }
-        public string? CreatedByName { get; set; }
-        public DateTime CreatedAt { get; set; }
-        public List<ChatMessage>? Messages { get; set; }
+        public int? MovieId { get; set; }
         public List<ChatParticipant>? Participants { get; set; }
+    }
+
+    public class ChatParticipant
+    {
+        public int UserId { get; set; }
+        public string? UserName { get; set; }
     }
 
     public class ChatMessage
@@ -23,13 +25,5 @@ namespace BlazorPracticeApp.ApiRequest.Models
         public string? ImageUrl { get; set; }
         public DateTime CreatedAt { get; set; }
         public DateTime? UpdatedAt { get; set; }
-    }
-
-    public class ChatParticipant
-    {
-        public int Id { get; set; }
-        public int UserId { get; set; }
-        public string? UserName { get; set; }
-        public DateTime JoinedAt { get; set; }
     }
 }

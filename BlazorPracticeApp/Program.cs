@@ -10,8 +10,8 @@ builder.RootComponents.Add<HeadOutlet>("head::after");
 var apiAddress = builder.Configuration["ApiAddress"] ?? "https://localhost:7260";
 
 builder.Services.AddScoped<ApiRequest>();
-builder.Services.AddScoped<ChatApiRequest>();
 builder.Services.AddScoped<ChatSignalRService>();
+
 builder.Services.AddScoped(sp => new HttpClient { BaseAddress = new Uri(apiAddress) });
 
-await builder.Build().RunAsync();
+await builder.Build().RunAsync();   

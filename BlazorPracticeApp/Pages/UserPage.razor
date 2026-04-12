@@ -5,7 +5,6 @@
 @inject IJSRuntime JS
 @inject NavigationManager navigation
 @inject ApiRequest Api
-@inject ChatSignalRService SignalRService
 
 
 <div class="user-shell">
@@ -17,8 +16,8 @@
             <p class="user-shell__label">Профиль</p>
             <h3 class="user-shell__title">@name</h3>
         </div>
-        <button class="btn-chat" type="button" @onclick="OpenChat" title="Открыть чаты">
-            <span class="chat-icon">💬</span> Чаты
+        <button class="btn-chat" type="button" @onclick="OpenChat" title="Чаты">
+            Чаты
         </button>
         <button class="btn-primary" type="button" @onclick="Logout">
             Выход
@@ -281,44 +280,26 @@
 
     .btn-chat {
         padding: 9px 16px;
-        border-radius: 999px;
-        border: 0;
-        background:
-            radial-gradient(circle at 0% 0%, #667eea 0, transparent 60%),
-            linear-gradient(135deg, #4f46e5, #667eea 40%, #7c3aed 100%);
+        border-radius: 4px;
+        border: 1px solid rgba(15, 23, 42, 0.35);
+        background: #34495e;
         color: #f9fafb;
         font-size: 13px;
         font-weight: 600;
-        letter-spacing: 0.08em;
+        letter-spacing: 0.06em;
         text-transform: uppercase;
         cursor: pointer;
-        box-shadow:
-            0 18px 40px rgba(79, 70, 229, 0.3),
-            0 0 0 1px rgba(102, 126, 234, 0.5);
-        transition: transform 0.12s ease, box-shadow 0.18s ease, filter 0.12s ease;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+        transition: background 0.15s ease;
         white-space: nowrap;
-        display: flex;
-        align-items: center;
-        gap: 8px;
     }
 
     .btn-chat:hover {
-        filter: brightness(1.05);
-        transform: translateY(-1px);
-        box-shadow:
-            0 22px 56px rgba(79, 70, 229, 0.4),
-            0 0 0 1px rgba(102, 126, 234, 0.6);
+        background: #2c3e50;
     }
 
     .btn-chat:active {
-        transform: translateY(0);
-        box-shadow:
-            0 10px 26px rgba(79, 70, 229, 0.3),
-            0 0 0 1px rgba(102, 126, 234, 0.5);
-    }
-
-    .chat-icon {
-        font-size: 16px;
+        background: #1e2a35;
     }
 
     .btn-secondary {

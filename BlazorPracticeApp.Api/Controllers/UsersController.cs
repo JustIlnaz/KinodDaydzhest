@@ -59,5 +59,13 @@ namespace BlazorPracticeApp.Api.Controllers
         {
             return await service.RegistrationUser(newuser);
         }
+
+        [HttpGet]
+        [Route("/api/users-for-chat")]
+        [SessionAuthorize]
+        public async Task<IActionResult> GetUsersForChat()
+        {
+            return await service.GetUsersForChat();
+        }
     }
 }

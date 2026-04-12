@@ -51,6 +51,7 @@
         {
             await JS.InvokeVoidAsync("sessionStorage.setItem", "token", reqdata.token);
             await JS.InvokeVoidAsync("sessionStorage.setItem", "role", reqdata.roleId);
+            await JS.InvokeVoidAsync("sessionStorage.setItem", "userId", reqdata.userId);
             if (reqdata.roleId == 1)
             {
                 navigation.NavigateTo("/admin");

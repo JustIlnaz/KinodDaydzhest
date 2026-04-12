@@ -1,297 +1,227 @@
+using System.Text.Json;
 using BlazorPracticeApp.ApiRequest.Models;
+using Microsoft.AspNetCore.Http.Connections.Client;
 using Microsoft.AspNetCore.SignalR.Client;
 
 namespace BlazorPracticeApp.ApiRequest
 {
     public class ChatSignalRService : IAsyncDisposable
     {
-        private HubConnection? _hubConnection;
-        private readonly string _hubUrl;
-        private string? _token;
-
-        public ChatSignalRService(HttpClient httpClient)
+        private static readonly JsonSerializerOptions JsonOpts = new()
         {
-            var baseUri = httpClient.BaseAddress ?? new Uri("https://localhost:7260");
-            _hubUrl = new Uri(baseUri, "chathub").ToString();
-        }
+            PropertyNameCaseInsensitive = true
+        };
 
-        public event Func<ChatMessage, Task>? OnMessageReceived;
-        public event Func<int, Task>? OnMessageDeleted;
-        public event Func<ChatMessage, Task>? OnMessageUpdated;
-        public event Func<int, string, Task>? OnUserJoined;
-        public event Func<int, string, Task>? OnUserLeft;
-        public event Func<List<ChatMessage>, Task>? OnChatMessagesLoaded;
-        public event Func<string, Task>? OnError;
-        public event Func<List<Chat>, Task>? OnUserChatsListLoaded;
-        public event Func<Chat, Task>? OnChatLoaded;
-        public event Func<List<Chat>, Task>? OnMovieChatsListLoaded;
-        public event Func<Chat, Task>? OnChatCreated;
-        public event Func<Chat, Task>? OnPrivateChatCreated;
+        private readonly HttpClient _http;
+        private HubConnection? _hub;
+        private int _currentChatId;
 
-        public void SetToken(string token)
+        public List<Chat> UserChats { get; } = new();
+        public List<ChatMessage> CurrentChatMessages { get; } = new();
+
+        public bool IsConnected => _hub?.State == HubConnectionState.Connected;
+
+        public event Action? OnUserChatsUpdated;
+        public event Action? OnMessagesUpdated;
+        public event Action<string>? OnError;
+
+        public ChatSignalRService(HttpClient http)
         {
-            _token = token;
-        }
-
-        public async Task EnsureConnectedAsync()
-        {
-            if (string.IsNullOrWhiteSpace(_token))
-            {
-                throw new InvalidOperationException("Token not set");
-            }
-
-            await ConnectAsync(_token);
-        }
-
-        public async Task<T?> InvokeAsync<T>(string methodName, params object?[] args)
-        {
-            await EnsureConnectedAsync();
-            if (_hubConnection?.State != HubConnectionState.Connected)
-            {
-                return default;
-            }
-
-            return await _hubConnection.InvokeAsync<T>(methodName, args);
+            _http = http;
         }
 
         public async Task ConnectAsync(string token)
         {
-            _token = token;
-            if (_hubConnection?.State == HubConnectionState.Connected)
+            if (_http.BaseAddress == null)
+                throw new InvalidOperationException("HttpClient BaseAddress не задан");
+
+            if (_hub?.State == HubConnectionState.Connected)
             {
+                await _hub.InvokeAsync("InitializeConnection");
                 return;
             }
 
-            if (_hubConnection != null)
-            {
-                await _hubConnection.DisposeAsync();
-                _hubConnection = null;
-            }
+            _hub?.DisposeAsync();
 
-            _hubConnection = new HubConnectionBuilder()
-                .WithUrl(_hubUrl, options =>
+            var hubUri = new Uri(_http.BaseAddress, "chathub");
+            const int bufferBytes = 10 * 1024 * 1024;
+            _hub = new HubConnectionBuilder()
+                .WithUrl(hubUri, o =>
                 {
-                    options.AccessTokenProvider = () => Task.FromResult<string?>(token);
+                    o.AccessTokenProvider = () => Task.FromResult<string?>(token);
+                    o.ApplicationMaxBufferSize = bufferBytes;
+                    o.TransportMaxBufferSize = bufferBytes;
                 })
                 .WithAutomaticReconnect()
                 .Build();
 
-            _hubConnection.On<ChatMessage>("MessageReceived", async (message) =>
+            _hub.On<JsonElement>("UserChats", payload =>
             {
-                if (OnMessageReceived != null)
+                var list = payload.Deserialize<List<Chat>>(JsonOpts) ?? new List<Chat>();
+                UserChats.Clear();
+                UserChats.AddRange(list);
+                OnUserChatsUpdated?.Invoke();
+            });
+
+            _hub.On("UserChatsUpdated", async () =>
+            {
+                await GetUserChatsAsync();
+            });
+
+            _hub.On<int>("ChatCreated", async _ =>
+            {
+                await GetUserChatsAsync();
+            });
+
+            _hub.On<int, JsonElement>("ChatMessages", (chatId, payload) =>
+            {
+                if (chatId != _currentChatId)
+                    return;
+                var list = payload.Deserialize<List<ChatMessage>>(JsonOpts) ?? new List<ChatMessage>();
+                CurrentChatMessages.Clear();
+                CurrentChatMessages.AddRange(list);
+                OnMessagesUpdated?.Invoke();
+            });
+
+            _hub.On<int, JsonElement>("ChatMessageAdded", (chatId, payload) =>
+            {
+                if (chatId != _currentChatId)
+                    return;
+                var msg = payload.Deserialize<ChatMessage>(JsonOpts);
+                if (msg != null)
                 {
-                    await OnMessageReceived.Invoke(message);
+                    CurrentChatMessages.Add(msg);
+                    OnMessagesUpdated?.Invoke();
                 }
             });
 
-            _hubConnection.On<int>("MessageDeleted", async (messageId) =>
+            _hub.On<int, JsonElement>("ChatMessageUpdated", (chatId, payload) =>
             {
-                if (OnMessageDeleted != null)
-                {
-                    await OnMessageDeleted.Invoke(messageId);
-                }
+                if (chatId != _currentChatId)
+                    return;
+                var msg = payload.Deserialize<ChatMessage>(JsonOpts);
+                if (msg == null)
+                    return;
+                var i = CurrentChatMessages.FindIndex(m => m.Id == msg.Id);
+                if (i >= 0)
+                    CurrentChatMessages[i] = msg;
+                OnMessagesUpdated?.Invoke();
             });
 
-            _hubConnection.On<ChatMessage>("MessageUpdated", async (message) =>
+            _hub.On<int, int>("ChatMessageDeleted", (chatId, messageId) =>
             {
-                if (OnMessageUpdated != null)
-                {
-                    await OnMessageUpdated.Invoke(message);
-                }
+                if (chatId != _currentChatId)
+                    return;
+                CurrentChatMessages.RemoveAll(m => m.Id == messageId);
+                OnMessagesUpdated?.Invoke();
             });
 
-            _hubConnection.On<int, string>("UserJoined", async (userId, message) =>
-            {
-                if (OnUserJoined != null)
-                {
-                    await OnUserJoined.Invoke(userId, message);
-                }
-            });
+            _hub.On<string>("Error", err => OnError?.Invoke(err ?? "Ошибка"));
 
-            _hubConnection.On<int, string>("UserLeft", async (userId, message) =>
+            _hub.Reconnected += async _ =>
             {
-                if (OnUserLeft != null)
+                try
                 {
-                    await OnUserLeft.Invoke(userId, message);
+                    await _hub!.InvokeAsync("InitializeConnection");
+                    await _hub.InvokeAsync("GetUserChats");
+                    if (_currentChatId > 0)
+                    {
+                        await _hub.InvokeAsync("JoinChat", _currentChatId);
+                        await _hub.InvokeAsync("GetChatMessages", _currentChatId);
+                    }
                 }
-            });
+                catch { /* ignore */ }
+            };
 
-            _hubConnection.On<List<ChatMessage>>("ChatMessagesLoaded", async (messages) =>
-            {
-                if (OnChatMessagesLoaded != null)
-                {
-                    await OnChatMessagesLoaded.Invoke(messages);
-                }
-            });
-
-            _hubConnection.On<string>("Error", async (error) =>
-            {
-                if (OnError != null)
-                {
-                    await OnError.Invoke(error);
-                }
-            });
-
-            _hubConnection.On<List<Chat>>("UserChatsListLoaded", async (chats) =>
-            {
-                if (OnUserChatsListLoaded != null)
-                {
-                    await OnUserChatsListLoaded.Invoke(chats);
-                }
-            });
-
-            _hubConnection.On<Chat>("ChatLoaded", async (chat) =>
-            {
-                if (OnChatLoaded != null)
-                {
-                    await OnChatLoaded.Invoke(chat);
-                }
-            });
-
-            _hubConnection.On<List<Chat>>("MovieChatsListLoaded", async (chats) =>
-            {
-                if (OnMovieChatsListLoaded != null)
-                {
-                    await OnMovieChatsListLoaded.Invoke(chats);
-                }
-            });
-
-            _hubConnection.On<Chat>("ChatCreated", async (chat) =>
-            {
-                if (OnChatCreated != null)
-                {
-                    await OnChatCreated.Invoke(chat);
-                }
-            });
-
-            _hubConnection.On<Chat>("PrivateChatCreated", async (chat) =>
-            {
-                if (OnPrivateChatCreated != null)
-                {
-                    await OnPrivateChatCreated.Invoke(chat);
-                }
-            });
-
-            await _hubConnection.StartAsync();
+            await _hub.StartAsync();
+            await _hub.InvokeAsync("InitializeConnection");
         }
 
-        public async Task DisconnectAsync()
+        public async Task GetUserChatsAsync()
         {
-            if (_hubConnection != null)
-            {
-                await _hubConnection.StopAsync();
-            }
+            if (_hub?.State != HubConnectionState.Connected)
+                return;
+            await _hub.InvokeAsync("GetUserChats");
         }
 
         public async Task JoinChatAsync(int chatId)
         {
-            if (_hubConnection?.State == HubConnectionState.Connected)
-            {
-                await _hubConnection.InvokeAsync("JoinChat", chatId);
-            }
+            if (_hub?.State != HubConnectionState.Connected)
+                return;
+            _currentChatId = chatId;
+            await _hub.InvokeAsync("JoinChat", chatId);
+            await _hub.InvokeAsync("GetChatMessages", chatId);
         }
 
         public async Task LeaveChatAsync(int chatId)
         {
-            if (_hubConnection?.State == HubConnectionState.Connected)
+            if (_hub?.State != HubConnectionState.Connected)
+                return;
+            await _hub.InvokeAsync("LeaveChat", chatId);
+            if (_currentChatId == chatId)
             {
-                await _hubConnection.InvokeAsync("LeaveChat", chatId);
+                _currentChatId = 0;
+                CurrentChatMessages.Clear();
             }
         }
 
-        public async Task SendMessageAsync(int chatId, string content, string? imageUrl = null)
+        public async Task<bool> SendMessageAsync(int chatId, string? content, string? imageUrl)
         {
-            if (_hubConnection?.State == HubConnectionState.Connected)
+            if (_hub?.State != HubConnectionState.Connected)
+                return false;
+            try
             {
-                await _hubConnection.InvokeAsync("SendMessage", chatId, content, imageUrl);
+                return await _hub.InvokeAsync<bool>("SendMessage", chatId, content, imageUrl);
+            }
+            catch (Exception ex)
+            {
+                OnError?.Invoke(ex.Message);
+                return false;
             }
         }
 
-        public async Task UpdateMessageAsync(int messageId, string content, string? imageUrl = null)
+        public async Task CreateChatAsync(string name, int? movieId)
         {
-            if (_hubConnection?.State == HubConnectionState.Connected)
+            if (_hub?.State != HubConnectionState.Connected)
+                return;
+            await _hub.InvokeAsync("CreateChat", name, movieId);
+        }
+
+        public async Task CreatePrivateChatAsync(int otherUserId)
+        {
+            if (_hub?.State != HubConnectionState.Connected)
+                return;
+            await _hub.InvokeAsync("CreatePrivateChat", otherUserId);
+        }
+
+        public async Task<bool> UpdateMessageAsync(int messageId, string? content, string? imageUrl)
+        {
+            if (_hub?.State != HubConnectionState.Connected)
+                return false;
+            try
             {
-                await _hubConnection.InvokeAsync("UpdateMessage", messageId, content, imageUrl);
+                return await _hub.InvokeAsync<bool>("UpdateMessage", messageId, content, imageUrl);
+            }
+            catch (Exception ex)
+            {
+                OnError?.Invoke(ex.Message);
+                return false;
             }
         }
 
         public async Task DeleteMessageAsync(int messageId)
         {
-            if (_hubConnection?.State == HubConnectionState.Connected)
-            {
-                await _hubConnection.InvokeAsync("DeleteMessage", messageId);
-            }
-        }
-
-        public async Task GetChatMessagesAsync(int chatId)
-        {
-            if (_hubConnection?.State == HubConnectionState.Connected)
-            {
-                await _hubConnection.InvokeAsync("GetChatMessages", chatId);
-            }
-        }
-
-        public async Task AddParticipantAsync(int chatId, int participantId)
-        {
-            if (_hubConnection?.State == HubConnectionState.Connected)
-            {
-                await _hubConnection.InvokeAsync("AddParticipant", chatId, participantId);
-            }
-        }
-
-        public async Task RemoveParticipantAsync(int chatId, int participantId)
-        {
-            if (_hubConnection?.State == HubConnectionState.Connected)
-            {
-                await _hubConnection.InvokeAsync("RemoveParticipant", chatId, participantId);
-            }
-        }
-
-        public async Task GetUserChatsListAsync()
-        {
-            if (_hubConnection?.State == HubConnectionState.Connected)
-            {
-                await _hubConnection.InvokeAsync("GetUserChatsList");
-            }
-        }
-
-        public async Task GetChatByIdAsync(int chatId)
-        {
-            if (_hubConnection?.State == HubConnectionState.Connected)
-            {
-                await _hubConnection.InvokeAsync("GetChatById", chatId);
-            }
-        }
-
-        public async Task GetMovieChatsListAsync(int movieId)
-        {
-            if (_hubConnection?.State == HubConnectionState.Connected)
-            {
-                await _hubConnection.InvokeAsync("GetMovieChatsList", movieId);
-            }
-        }
-
-        public async Task CreateChatAsync(object createChatDto)
-        {
-            if (_hubConnection?.State == HubConnectionState.Connected)
-            {
-                await _hubConnection.InvokeAsync("CreateChat", createChatDto);
-            }
-        }
-
-        public async Task CreatePrivateChatAsync(int recipientId)
-        {
-            if (_hubConnection?.State == HubConnectionState.Connected)
-            {
-                await _hubConnection.InvokeAsync("CreatePrivateChat", recipientId);
-            }
+            if (_hub?.State != HubConnectionState.Connected)
+                return;
+            await _hub.InvokeAsync("DeleteMessage", messageId);
         }
 
         public async ValueTask DisposeAsync()
         {
-            if (_hubConnection != null)
+            if (_hub != null)
             {
-                await _hubConnection.DisposeAsync();
+                await _hub.DisposeAsync();
+                _hub = null;
             }
         }
     }

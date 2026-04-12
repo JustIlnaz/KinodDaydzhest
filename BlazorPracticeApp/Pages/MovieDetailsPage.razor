@@ -1,9 +1,7 @@
 @page "/movies/{Id:int}"
 @using BlazorPracticeApp.ApiRequest
 @using BlazorPracticeApp.ApiRequest.Models
-@using BlazorPracticeApp.Components
 @inject ApiRequest Api
-@inject ChatApiRequest ChatService
 @inject IJSRuntime JS
 @inject NavigationManager Navigation
 @inject HttpClient Http
@@ -33,34 +31,16 @@ else
             </div>
             <p class="movie-description">@movie.Description</p>
 
-            <button class="btn-secondary" type="button" @onclick="BackToList">
-                К списку фильмов
-            </button>
-
-            <MovieChatButton MovieId="@movie.Id" MovieName="@movie.Name" />
-
-            <div class="movie-chats-section">
-                <h4>Обсуждения фильма</h4>
-                @if (movieChats == null)
+            <div class="movie-actions-row">
+                <button class="btn-secondary" type="button" @onclick="BackToList">
+                    К списку фильмов
+                </button>
+                @if (isLoggedIn)
                 {
-                    <p>Загрузка чатов...</p>
+                    <button class="btn-primary" type="button" @onclick="OpenMovieChat">
+                        Обсудить фильм
+                    </button>
                 }
-                else if (movieChats.Count == 0)
-                {
-                    <p>Нет чатов для этого фильма</p>
-                }
-                else
-                {
-                    @foreach (var chat in movieChats)
-                    {
-                        <div class="chat-card">
-                            <h5>@chat.Name</h5>
-                            <small>@chat.Participants?.Count участников</small>
-                            <button class="btn-primary" @onclick="() => GoToChat(chat.Id)">Перейти в чат</button>
-                        </div>
-                    }
-                }
-                <button class="btn-primary" @onclick="CreateMovieChat">Создать новый чат</button>
             </div>
         </div>
 
@@ -130,8 +110,8 @@ else
     private Movie editModel = new Movie();
     private List<Genre> genres = new();
     private bool isAdmin;
+    private bool isLoggedIn;
     private string? message;
-    private List<Chat>? movieChats;
     private const string MoviePlaceholderImage = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 300'%3E%3Cdefs%3E%3ClinearGradient id='grad' x1='0%25' y1='0%25' x2='100%25' y2='100%25'%3E%3Cstop offset='0%25' style='stop-color:%231e3a8a;stop-opacity:1' /%3E%3Cstop offset='100%25' style='stop-color:%230f172a;stop-opacity:1' /%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='200' height='300' fill='url(%23grad)'/%3E%3Ccircle cx='100' cy='110' r='45' fill='none' stroke='%2338bdf8' stroke-width='2' opacity='0.3'/%3E%3Cpath d='M 85 95 L 85 125 M 100 110 L 115 110 M 115 95 L 115 125 M 85 110 L 85 125' stroke='%2338bdf8' stroke-width='2' stroke-linecap='round' opacity='0.6'/%3E%3Cpath d='M 75 100 Q 100 80 125 100' stroke='%2338bdf8' stroke-width='1.5' fill='none' opacity='0.4'/%3E%3Cpath d='M 70 135 L 130 135 M 70 145 L 130 145' stroke='%2306b6d4' stroke-width='1' opacity='0.3'/%3E%3C/svg%3E";
 
     protected override async Task OnInitializedAsync()
@@ -139,11 +119,7 @@ else
         var role = await JS.InvokeAsync<string>("sessionStorage.getItem", "role");
         var token = await JS.InvokeAsync<string>("sessionStorage.getItem", "token");
         isAdmin = role == "1";
-
-        if (!string.IsNullOrWhiteSpace(token))
-        {
-            ChatService.SetToken(token);
-        }
+        isLoggedIn = !string.IsNullOrWhiteSpace(token);
 
         await LoadGenres();
 
@@ -163,7 +139,6 @@ else
                 Rating = movie.Rating
             };
 
-            movieChats = await ChatService.GetMovieChats(Id);
         }
     }
 
@@ -253,20 +228,9 @@ else
         Navigation.NavigateTo("/movies");
     }
 
-    private async Task CreateMovieChat()
+    private void OpenMovieChat()
     {
-        var chatName = $"Обсуждение: {movie?.Name}";
-        var chat = await ChatService.CreateChat(chatName, Id, false, null);
-        if (chat != null)
-        {
-            movieChats = await ChatService.GetMovieChats(Id);
-            StateHasChanged();
-        }
-    }
-
-    private void GoToChat(int chatId)
-    {
-        Navigation.NavigateTo($"/chats?selected={chatId}");
+        Navigation.NavigateTo($"/chats?movieId={Id}");
     }
 }
 
@@ -278,6 +242,14 @@ else
     }
 
     
+
+    .movie-actions-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-top: 14px;
+        align-items: center;
+    }
 
     .movie-details-main {
         border-radius: 18px;

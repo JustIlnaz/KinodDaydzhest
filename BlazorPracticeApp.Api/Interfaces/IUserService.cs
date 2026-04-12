@@ -12,6 +12,6 @@ namespace BlazorPracticeApp.Api.Interfaces
         Task<IActionResult> CreateUser(NewUserDto newuser);
         Task<IActionResult> RegistrationUser(NewUserDto newuser);
         Task<IActionResult> AuthUser(AuthDto user);
-
+        Task<IActionResult> GetUsersForChat();
     }
 }

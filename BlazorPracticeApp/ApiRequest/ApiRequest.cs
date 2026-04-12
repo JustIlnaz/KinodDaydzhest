@@ -266,6 +266,35 @@ namespace BlazorPracticeApp.ApiRequest
             return deserializeResult ?? new MovieActionResult();
         }
 
+        public async Task<GetAllUsers> GetUsersForChat()
+        {
+            var url = "/api/users-for-chat";
+
+            if (string.IsNullOrEmpty(token))
+                throw new Exception("Нет токена");
+
+            httpClient.DefaultRequestHeaders.Remove("Authorization");
+            httpClient.DefaultRequestHeaders.Add("Authorization", token);
+
+            var response = await httpClient.GetAsync(url);
+            var result = await response.Content.ReadAsStringAsync();
+
+            if (!response.IsSuccessStatusCode)
+            {
+                return new GetAllUsers
+                {
+                    status = false,
+                    list = new List<User>()
+                };
+            }
+
+            var deserializeResult = JsonSerializer.Deserialize<GetAllUsers>(
+                result,
+                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+
+            return deserializeResult ?? new GetAllUsers { status = false, list = new List<User>() };
+        }
+
     }
 }
 

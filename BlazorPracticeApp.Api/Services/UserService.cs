@@ -32,6 +32,21 @@ namespace BlazorPracticeApp.Api.Services
             });
         }
 
+        public async Task<IActionResult> GetUsersForChat()
+        {
+            var users = await context.Users
+                .AsNoTracking()
+                .OrderBy(u => u.Name)
+                .Select(u => new { u.Id, u.Name, u.Email })
+                .ToListAsync();
+
+            return new OkObjectResult(new
+            {
+                status = true,
+                list = users
+            });
+        }
+
         public async Task<IActionResult> UpdateUser(int id, NewUserDto update_user)
         {
             var user = await context.Users.FirstOrDefaultAsync(p => p.Id == id);
@@ -198,6 +213,7 @@ namespace BlazorPracticeApp.Api.Services
                 status = true,
                 token,
                 roleId = auth_user.RoleId,
+                userId = auth_user.Id,
                 name = auth_user.Name,
             });
         }

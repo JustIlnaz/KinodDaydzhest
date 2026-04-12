@@ -47,6 +47,10 @@ namespace BlazorPracticeApp.Api.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CreatedById");
+
+                    b.HasIndex("MovieId");
+
                     b.ToTable("Chats");
                 });
 
@@ -76,7 +80,14 @@ namespace BlazorPracticeApp.Api.Migrations
                     b.Property<int>("UserId")
                         .HasColumnType("integer");
 
+                    b.Property<string>("UserName")
+                        .HasColumnType("text");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("ChatId");
+
+                    b.HasIndex("UserId");
 
                     b.ToTable("ChatMessages");
                 });
@@ -99,6 +110,11 @@ namespace BlazorPracticeApp.Api.Migrations
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("ChatId", "UserId")
+                        .IsUnique();
 
                     b.ToTable("ChatParticipants");
                 });
@@ -220,6 +236,62 @@ namespace BlazorPracticeApp.Api.Migrations
                     b.ToTable("Users");
                 });
 
+            modelBuilder.Entity("BlazorPracticeApp.Api.Models.Chat", b =>
+                {
+                    b.HasOne("BlazorPracticeApp.Api.Models.User", "CreatedBy")
+                        .WithMany()
+                        .HasForeignKey("CreatedById")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("BlazorPracticeApp.Api.Models.Movie", "Movie")
+                        .WithMany()
+                        .HasForeignKey("MovieId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("CreatedBy");
+
+                    b.Navigation("Movie");
+                });
+
+            modelBuilder.Entity("BlazorPracticeApp.Api.Models.ChatMessage", b =>
+                {
+                    b.HasOne("BlazorPracticeApp.Api.Models.Chat", "Chat")
+                        .WithMany("Messages")
+                        .HasForeignKey("ChatId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("BlazorPracticeApp.Api.Models.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Chat");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("BlazorPracticeApp.Api.Models.ChatParticipant", b =>
+                {
+                    b.HasOne("BlazorPracticeApp.Api.Models.Chat", "Chat")
+                        .WithMany("Participants")
+                        .HasForeignKey("ChatId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("BlazorPracticeApp.Api.Models.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Chat");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("BlazorPracticeApp.Api.Models.Movie", b =>
                 {
                     b.HasOne("BlazorPracticeApp.Api.Models.Genre", "Genre")
@@ -247,6 +319,13 @@ namespace BlazorPracticeApp.Api.Migrations
                         .HasForeignKey("RoleId");
 
                     b.Navigation("Roles");
+                });
+
+            modelBuilder.Entity("BlazorPracticeApp.Api.Models.Chat", b =>
+                {
+                    b.Navigation("Messages");
+
+                    b.Navigation("Participants");
                 });
 
             modelBuilder.Entity("BlazorPracticeApp.Api.Models.Role", b =>

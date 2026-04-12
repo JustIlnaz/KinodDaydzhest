@@ -1,7 +1,10 @@
 using BlazorPracticeApp.Api.ContextDatabase;
+using BlazorPracticeApp.Api.Hubs;
 using BlazorPracticeApp.Api.Interfaces;
 using BlazorPracticeApp.Api.JWT;
 using BlazorPracticeApp.Api.Services;
+using Microsoft.AspNetCore.Http.Connections;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -11,13 +14,19 @@ builder.Services.AddSwaggerGen();
 builder.Services.AddHttpClient();
 builder.Services.AddControllers();
 builder.Services.AddHttpContextAccessor();
-builder.Services.AddSignalR();
+// Microsoft.AspNetCore.SignalR: регистрация конвейера и хабов.
+// Без увеличения MaximumReceiveMessageSize большие payload (data URL фото) обрывают соединение (~32 KB по умолчанию).
+builder.Services.AddSignalR(options =>
+{
+    options.MaximumReceiveMessageSize = 10 * 1024 * 1024;
+    options.EnableDetailedErrors = builder.Environment.IsDevelopment();
+});
 
-builder.Services.AddDbContext<ContextDb>(p => p.UseNpgsql(builder.Configuration.GetConnectionString("StringDB")), ServiceLifetime.Scoped);
+var conn = builder.Configuration.GetConnectionString("StringDB");
+builder.Services.AddDbContext<ContextDb>(p => p.UseNpgsql(conn), ServiceLifetime.Scoped);
 builder.Services.AddScoped<IUserService, UserService>();
 builder.Services.AddScoped<IMovieService, MovieService>();
 builder.Services.AddScoped<IGenreService, GenreService>();
-builder.Services.AddScoped<IChatService, ChatService>();
 
 builder.Services.AddSingleton<JwtGenerator>();
 
@@ -25,10 +34,16 @@ builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowBlazorWasm", policy =>
     {
-        policy.WithOrigins("http://localhost:5010", "http://localhost:5086", "https://localhost:7138", "https://localhost:7260")
+        policy.AllowAnyOrigin()
               .AllowAnyHeader()
-              .AllowAnyMethod()
-              .AllowCredentials();
+              .AllowAnyMethod();
+    });
+
+    options.AddPolicy("SignalRPolicy", policy =>
+    {
+        policy.AllowAnyOrigin()
+              .AllowAnyHeader()
+              .AllowAnyMethod();
     });
 });
 
@@ -42,12 +57,17 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
-
+app.UseHttpsRedirection();
 app.UseCors("AllowBlazorWasm");
 
 app.UseAuthorization();
 
 app.MapControllers();
-app.MapHub<BlazorPracticeApp.Api.Hubs.ChatHub>("/chathub");
+const int chatHubBufferBytes = 10 * 1024 * 1024;
+app.MapHub<ChatHub>("/chathub", o =>
+{
+    o.ApplicationMaxBufferSize = chatHubBufferBytes;
+    o.TransportMaxBufferSize = chatHubBufferBytes;
+}).AllowAnonymous();
 
 app.Run();
