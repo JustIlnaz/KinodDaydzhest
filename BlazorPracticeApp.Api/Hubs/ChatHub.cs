@@ -1,4 +1,3 @@
-// Сервер: Microsoft.AspNetCore.SignalR (Hub, Groups, Clients)
 using BlazorPracticeApp.Api.ContextDatabase;
 using BlazorPracticeApp.Api.Models;
 using Microsoft.AspNetCore.SignalR;
@@ -57,7 +56,6 @@ namespace BlazorPracticeApp.Api.Hubs
 
         private static string ChatGroup(int chatId) => $"chat_{chatId}";
 
-        /// <summary>Подписка на личные уведомления (список чатов).</summary>
         public async Task InitializeConnection()
         {
             var u = await ResolveUserAsync();

@@ -12,8 +12,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace BlazorPracticeApp.Api.Migrations
 {
     [DbContext(typeof(ContextDb))]
-    [Migration("20260412131053_ChatSchemaRelations")]
-    partial class ChatSchemaRelations
+    [Migration("20260413052423_Project")]
+    partial class Project
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
